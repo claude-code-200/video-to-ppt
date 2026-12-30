@@ -23,13 +23,13 @@ def main():
     src = sys.argv[1]; out = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.abspath(src))
     os.makedirs(out, exist_ok=True); ppt = os.path.join(out, "deck.pptx")
     try:
-        data = deck.load(src); n, _ = deck.build(data, ppt)
+        data = deck.load(src); n, steps = deck.build(data, ppt)
     except deck.SceneError as e:
         raise SystemExit(f"場面の一覧を直してください\n  {e}")
     with open(os.path.join(out, "outline.md"), "w", encoding="utf-8") as f:
         f.write(deck.outline(data))
     bad = check(ppt); shots = preview(ppt, os.path.join(out, "preview"))
-    print(f"PPT：{ppt}（{n}枚）\n一覧表：{os.path.join(out, 'outline.md')}\nプレビュー：{os.path.dirname(shots[0])}（{len(shots)}枚）")
+    print(f"PPT：{ppt}（{n}枚、クリック {sum(s['auto'] is None for s in steps) + 1}回）\n一覧表：{os.path.join(out, 'outline.md')}\nプレビュー：{os.path.dirname(shots[0])}（{len(shots)}枚）")
     print("検査：" + ("問題なし" if not bad else f"{len(bad)}件\n  " + "\n  ".join(bad)))
     sys.exit(bool(bad))
 

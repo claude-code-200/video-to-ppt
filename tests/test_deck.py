@@ -64,6 +64,14 @@ class Case(unittest.TestCase):
         self.assertEqual(deck.expand(d)[0]["auto"], 3)
         self.assertIsNone(deck.expand(base(set={"a": {"x": 6}}))[0]["auto"])
 
+    def test_mixed_advance_joins_short_gaps(self):
+        d = base(); d["meta"]["advance"] = "mixed"; sc = d["scenes"][0]
+        cap = "あ" * 21
+        sc["steps"] = [{"t": "0:01", "caption": "短い"}, {"t": "0:03", "caption": cap}, {"t": "0:04", "caption": "次"}, {"t": "0:09", "caption": "先"},
+                       {"t": "0:10", "caption": "待つ", "auto": False}, {"t": "0:11", "caption": "終わり"}]
+        d["scenes"].append({"section": "区分", "title": "次の場面", "steps": [{"t": "0:12", "caption": "次"}]})
+        self.assertEqual([s["auto"] for s in deck.expand(d)], [1, 2, None, 0.3, None, None, None])
+
     def test_checker_finds_problems(self):
         self.assertEqual(check(self.make(base())), [])
         self.assertIn("重なっている", "".join(check(self.make(base(add=[{**BOX, "id": "b", "x": 2.5, "y": 2.5}])))))

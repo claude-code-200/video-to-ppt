@@ -16,6 +16,7 @@ import video as v  # noqa: E402
 from parts import deck  # noqa: E402
 from preview import render  # noqa: E402
 
+BUSY = 4                        # クリックの間隔の平均が、この秒数より短ければ知らせる
 QUIET, SAME, MANY = 15, 30, 5   # 画面が変わらない秒数、字幕と続けて同じ字数、一度に出る図の数。超えたら知らせる
 
 
@@ -45,6 +46,12 @@ def sudden(scenes):
             for s in scenes for j, st in enumerate(s["steps"], 1) if len(st.get("add", [])) >= MANY]
 
 
+def busy(steps):
+    """クリックが多すぎないかを見る。"""
+    n = sum(s["auto"] is None for s in steps); span = steps[-1]["t"] - steps[0]["t"]
+    return [f"クリックが{n}回で、平均{span / n:.1f}秒に1回。meta.advance を mixed にするか、続く動きを auto でつなぐ"] if n > 5 and span / n < BUSY else []
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
@@ -70,7 +77,7 @@ def main():
         cells += [(f"動画 {v.clock(t)}", got.get(t, im)), (f"スライド {i}枚目（{v.clock(s['t'])}）", render(sl).resize((v.W, v.H)))]
     for k in range(0, len(cells), 8):
         v.sheet(cells[k:k + 8], 2, os.path.join(out, f"c{k // 8 + 1:02d}.jpg"))
-    r = sudden(data["scenes"]) + notes(steps, v.subtitles(v.find(d, v.SUB, "字幕")))
+    r = busy(steps) + sudden(data["scenes"]) + notes(steps, v.subtitles(v.find(d, v.SUB, "字幕")))
     print(f"見比べる画像：{out}/c01.jpg 〜 {-(-len(cells) // 8):02d}（これより後の番号は、前に作った古いもの）\n気になるところ：" + ("なし" if not r else f"{len(r)}件\n  " + "\n  ".join(r)))
 
 

@@ -14,6 +14,7 @@ from .theme import AREA, BG, CAPBG, CAPTION, CAPTION_CHARS, LINE, MUTED, SLIDE_H
 META = {"title", "subtitle", "caption", "source", "advance"}
 SOURCE = {"title", "author", "url", "own"}
 SCENE = {"section", "title", "steps"}
+NEAR, SPEED = 2, 7        # mixed：次の変化までこの秒数以内なら自動で進む。字幕は、1秒にこの字数で読めるだけ待つ
 STEP = {"t", "caption", "note", "ms", "auto", "add", "set", "remove"}
 
 
@@ -69,8 +70,8 @@ def expand(data):
     _keys(m, META, {"title", "source"}, "meta"); _keys(m["source"], SOURCE, {"title"}, "meta.source")
     if not m["source"].get("own") and not (m["source"].get("author") and m["source"].get("url")):
         raise SceneError("meta.source：動画の author と url が必要（自作の台本なら own を true にする）")
-    if m.get("advance", "click") not in ("click", "auto"):
-        raise SceneError("meta.advance は click か auto")
+    if m.get("advance", "click") not in ("click", "auto", "mixed"):
+        raise SceneError("meta.advance は click、auto、mixed のどれか")
     out, last = [], 0
     for i, sc in enumerate(data["scenes"], 1):
         _keys(sc, SCENE, SCENE, f"場面{i}")
@@ -103,6 +104,14 @@ def expand(data):
         for a, b in zip(out, out[1:]):
             if a["auto"] is None:
                 a["auto"] = max(0.1, b["t"] - a["t"] - (b["ms"] or 1000) / 1000)
+    if m.get("advance") == "mixed":            # 場面の終わりでは、必ずクリックを待つ
+        for a, b in zip(out, out[1:]):
+            if a["auto"] is None and not b["first"] and b["t"] - a["t"] <= NEAR:
+                read = len(a["caption"]) / SPEED if a["caption"] != b["caption"] else 0
+                a["auto"] = round(max(0.3, b["t"] - a["t"] - (b["ms"] or 1000) / 1000, read - (a["ms"] or 1000) / 1000), 1)
+    for s in out:
+        if s["auto"] is False:                 # auto を false と書いたコマは、いつもクリックを待つ
+            s["auto"] = None
     return out
 
 

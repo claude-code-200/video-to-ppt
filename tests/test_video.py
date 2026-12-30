@@ -71,6 +71,10 @@ class Notes(unittest.TestCase):
         r = compare.sudden([{"title": "あ", "steps": [st(5), st(4)]}, {"title": "い", "steps": [{"t": "0:02"}, st(6)]}])
         self.assertEqual(len(r), 2); self.assertIn("「い」のコマ2", r[1])
 
+    def test_too_many_clicks_are_reported(self):
+        steps = lambda auto: [{"t": t * 2, "auto": auto if t % 3 else None} for t in range(20)]
+        self.assertEqual(len(compare.busy(steps(None))), 1); self.assertEqual(compare.busy(steps(0.5)), [])
+
     def test_gaps_and_copies_are_reported(self):
         long = "これはとても長い字幕の文なので、そのまま写すと、道具が知らせてくれるはずです"
         cues = [(0, 5, long), (40, 45, "終わり")]
