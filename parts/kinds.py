@@ -61,10 +61,10 @@ def robot(s, id, st, x, y, scale=1.6, tone_="green", label=None):
         draw.text(s, id + ".label", x - 0.3, y + 0.78 * scale, 0.6 * scale + 0.6, 0.35, label, 14, tone(tone_)[0], True, "center")
 
 
-def arrow(s, id, st, x, y, w=0.6, h=0.4, dir="right", tone_="gold"):
+def arrow(s, id, st, x, y, w=0.6, h=0.4, dir="right", tone_="gold", rot=0):
     if dir not in draw.ARROWS:
         raise SceneError(f"矢印の向き「{dir}」はありません。使えるもの：{'、'.join(draw.ARROWS)}")
-    draw.shape(s, id, x, y, w, h, tone(tone_)[0], kind=draw.ARROWS[dir])
+    draw.shape(s, id, x, y, w, h, tone(tone_)[0], kind=draw.ARROWS[dir], rot=rot)
 
 
 def link(s, id, st, from_, to, tone_="gold"):
@@ -111,7 +111,7 @@ def window(s, id, st, x, y, w, h, text="", tone_="blue", size=14):
 
 
 def icon(s, id, st, x, y, name, scale=1.0, tone_="green"):
-    """小さな絵。name は doc、chat、chart、folder、check、cross。大きさは約 0.5 インチ × scale。"""
+    """小さな絵。name は doc、chat、chart、folder、building、clock、person、people、list、search、flag、table、mail、check、cross。大きさは約 0.5 インチ × scale。"""
     c = tone(tone_)[0]; k = 0.5 * scale; R, O = draw.S.RECTANGLE, draw.S.OVAL
     part = lambda n, a, b, w, h, f, kind=R: draw.shape(s, f"{id}.{n}", x + a * k, y + b * k, w * k, h * k, f, kind=kind)
     if name == "doc":
@@ -127,10 +127,33 @@ def icon(s, id, st, x, y, name, scale=1.0, tone_="green"):
             part(f"b{i}", 0.05 + i * 0.32, 1 - h, 0.24, h, c)
     elif name == "folder":
         part("tab", 0, 0.1, 0.45, 0.25, c, draw.S.ROUNDED_RECTANGLE); part("body", 0, 0.22, 1, 0.68, c, draw.S.ROUNDED_RECTANGLE)
+    elif name == "building":
+        part("body", 0.15, 0, 0.7, 1, c)
+        for i in range(6):
+            part(f"w{i}", 0.27 + i % 2 * 0.28, 0.14 + i // 2 * 0.26, 0.18, 0.14, theme.SOLID)
+    elif name == "clock":
+        part("body", 0, 0, 1, 1, c, O); part("h", 0.46, 0.2, 0.09, 0.36, theme.SOLID); part("m", 0.46, 0.47, 0.3, 0.09, theme.SOLID)
+    elif name in ("person", "people"):
+        for i, (a, z) in enumerate(((0.05, 0.9),) if name == "person" else ((0, 0.47), (0.53, 0.47))):
+            part(f"h{i}", a + 0.29 * z, 1 - z, 0.42 * z, 0.42 * z, c, O); part(f"b{i}", a, 1 - 0.5 * z, z, 0.5 * z, c, draw.S.ROUND_2_SAME_RECTANGLE)
+    elif name == "list":
+        for i in range(3):
+            part(f"d{i}", 0, 0.08 + i * 0.32, 0.2, 0.2, c, O); part(f"l{i}", 0.3, 0.11 + i * 0.32, 0.7, 0.14, c)
+    elif name == "search":
+        draw.shape(s, id + ".grip", x + 0.56 * k, y + 0.74 * k, 0.46 * k, 0.15 * k, c, rot=45); part("ring", 0, 0, 0.78, 0.78, c, O)
+        part("glass", 0.14, 0.14, 0.5, 0.5, theme.SOLID, O)
+    elif name == "flag":
+        part("pole", 0.12, 0, 0.1, 1, c); part("cloth", 0.22, 0.05, 0.7, 0.5, c)
+    elif name == "table":
+        part("body", 0, 0.08, 1, 0.84, c, draw.S.ROUNDED_RECTANGLE)
+        for i in range(4):
+            part(f"c{i}", 0.1 + i % 2 * 0.43, 0.36 + i // 2 * 0.26, 0.37, 0.2, theme.SOLID)
+    elif name == "mail":
+        part("body", 0, 0.12, 1, 0.76, c, draw.S.ROUNDED_RECTANGLE); part("flap", 0.12, 0.2, 0.76, 0.4, theme.SOLID, draw.S.FLOWCHART_MERGE)
     elif name in ("check", "cross"):
         draw.shape(s, id, x, y, k, k, c, kind=O, paras="✓" if name == "check" else "×", size=round(20 * scale), color=theme.SOLID, pad=0)
     else:
-        raise SceneError(f"絵「{name}」はありません。使えるもの：doc、chat、chart、folder、check、cross")
+        raise SceneError(f"絵「{name}」はありません。使えるもの：{icon.__doc__.split('name は ')[1].split('。')[0]}")
 
 
 # ---------- まとまった図（show で出す数、active で目立たせる番号。番号は 0 から） ----------

@@ -90,6 +90,13 @@ class Case(unittest.TestCase):
         for x in (5.25, 6):
             self.assertEqual(check(self.make(pair(x))), [])
 
+    def test_every_icon_draws_cleanly(self):
+        names = kinds.icon.__doc__.split("name は ")[1].split("。")[0].split("、")
+        for i, n in enumerate(names):
+            with self.subTest(n):
+                self.assertEqual(check(self.make(base(add=[{"id": "i", "kind": "icon", "x": 6, "y": 2, "name": n, "scale": 1 + i % 2}]))), [])
+        self.bad(base(add=[{"id": "i", "kind": "icon", "x": 6, "y": 2, "name": "logo"}]), "絵")
+
     def test_look_can_be_chosen(self):
         bg = lambda d: str(Presentation(self.make(d)).slides[1].background.fill.fore_color.rgb)
         a = bg(base()); d = base(); d["meta"]["theme"] = {"base": "board", "bg": "FFEEDD"}

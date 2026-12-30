@@ -42,6 +42,8 @@ def render(slide):
             a = [int(q.get("fmla").split()[1]) / 60000 for q in sp.iter(qn("a:gd"))]; d.arc(b, a[0], a[1], fill=lc, width=lw)
         elif g.endswith("Arrow"):
             d.polygon(arrow(g, x, y, w, h), fill=fill)
+        elif g == "flowChartMerge":
+            d.polygon([(x, y), (x + w, y), (x + w / 2, y + h)], fill=fill)
         elif g == "ellipse":
             d.ellipse(b, fill=fill, outline=lc, width=lw)
         elif fill or lc:
