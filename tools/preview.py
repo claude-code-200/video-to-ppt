@@ -59,15 +59,18 @@ def render(slide):
                         a = f.getlength(ch)
                         if cw + a > mw + 1:
                             L.append((cur, cw, hh, p.alignment)); cur, cw = [], 0
-                        cur.append((ch, f, "#" + str(r.font.color.rgb), a, color(r._r.rPr.find(qn("a:highlight"))))); cw += a
+                        cur.append((ch, f, "#" + str(r.font.color.rgb), a, color(r._r.rPr.find(qn("a:highlight"))), r._r.rPr.get("strike") == "sngStrike")); cw += a
                 L.append((cur, cw, hh or 12, p.alignment))
             ty = y + (h - sum(l[2] for l in L)) / 2
             for cur, cw, hh, al in L:
                 tx = x + ml + ((mw - cw) / 2 if al == 2 else mw - cw if al == 3 else 0)
-                for ch, f, c, a, m in cur:
+                for ch, f, c, a, m, st in cur:
                     if m:
                         d.rectangle((tx, ty + hh * .12, tx + a, ty + hh * .88), fill=m)
-                    d.text((tx, ty + hh * .15), ch, font=f, fill=c); tx += a
+                    d.text((tx, ty + hh * .15), ch, font=f, fill=c)
+                    if st:
+                        d.line((tx, ty + hh * .52, tx + a, ty + hh * .52), fill=c, width=max(1, round(f.size / 14)))
+                    tx += a
                 ty += hh
         if sh.rotation:
             lay = lay.rotate(-sh.rotation, center=(x + w / 2, y + h / 2), resample=3)

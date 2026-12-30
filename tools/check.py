@@ -1,6 +1,6 @@
 """できた PPT を計算で調べる。何も出なければ問題なし。
 
-調べること：文字のはみ出し、枠の内側の余白と端のそろい、文字の読みやすさ、字幕の帯と端への重なり、図どうしの重なり、名前の重複、変形の設定
+調べること：文字のはみ出し、枠の内側の余白と端のそろい、文字の読みやすさ、字幕の帯と端への重なり、図どうしの重なり、文字に重ねた線、名前の重複、変形の設定
 使い方: uv run tools/check.py deck.pptx
 """
 import math
@@ -60,6 +60,20 @@ def dim_text(sl):
     return out
 
 
+def drawn_strikes(sl):
+    """文字の上に重ねた、細い線の図形を探す。PowerPoint での文字の位置と合わず、ずれて見える。"""
+    out, words = [], [s for s in sl.shapes if s.has_text_frame and s.text_frame.text.strip()]
+    for s in sl.shapes:
+        if s.name in FRAME or not s.has_text_frame or s.text_frame.text.strip() or s.height / E > 0.1 or s.width / E < 0.3:
+            continue
+        for t in words:
+            mid, half = (t.top + t.height / 2) / E, need_height(t)[0] / 2 * 0.8
+            over = (min(s.left + s.width, t.left + t.width) - max(s.left, t.left)) / E
+            if over > 0.3 and abs((s.top + s.height / 2) / E - mid) < half:
+                out.append(f"線「{s.name[2:]}」が、文字「{t.text_frame.text[:15]}」に重なっている。取り消し線は、図形を重ねず {{s:…}} と書く"); break
+    return out
+
+
 def check(path):
     out = []
     for i, sl in enumerate(Presentation(path).slides, 1):
@@ -83,7 +97,7 @@ def check(path):
                     plain.add(n)
                 if s.name not in FRAME:
                     solid.append((n, x, y, r, b))
-        out += [f"{i}枚目：{m}" for m in dim_text(sl)]
+        out += [f"{i}枚目：{m}" for m in dim_text(sl) + drawn_strikes(sl)]
         for n, x, y, r, b in panels:
             inner = [q for q in solid + panels if q[0] != n and q[0] not in plain and q[1] >= x - .01 and q[2] >= y - .01 and q[3] <= r + .01 and q[4] <= b + .01]
             for side, at in (("左", 1), ("右", 3)):      # 線や塗りのある図の、わずかなずれだけを拾う。大きな差は、わざとずらしたものとみなす

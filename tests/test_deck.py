@@ -116,6 +116,16 @@ class Case(unittest.TestCase):
         r = next(x for x in s.shapes if x.name == "!!a").text_frame.paragraphs[0].runs
         self.assertEqual([x.text for x in r], ["約7割", "減らした", "実績 {x:1}"]); self.assertIn("highlight", r[1]._r.xml)
 
+    def test_strike_is_part_of_the_text(self):
+        p = self.make(base(set={"a": {"text": "全部を\n{s:AI任せ}にする"}})); s = Presentation(p).slides[2]
+        r = [x for q in next(x for x in s.shapes if x.name == "!!a").text_frame.paragraphs for x in q.runs]
+        self.assertEqual([(x.text, x._r.rPr.get("strike")) for x in r], [("全部を", None), ("AI任せ", "sngStrike"), ("にする", None)])
+        self.assertEqual(check(p), [])
+
+    def test_checker_finds_line_over_text(self):
+        line = lambda y: base(add=[{**BOX, "id": "s", "x": 1.5, "y": y, "w": 2, "h": 0.05, "text": "", "shape": "rect", "solid": True}])
+        self.assertIn("{s:…}", "".join(check(self.make(line(2.5))))); self.assertEqual(check(self.make(line(3.3))), [])
+
     def test_checker_finds_dim_text(self):
         d = base(); d["meta"]["theme"] = {"base": "board", "txt": "E8E4DC"}
         self.assertIn("読みにくい", "".join(check(self.make(d))))

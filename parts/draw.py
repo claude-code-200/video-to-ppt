@@ -21,11 +21,13 @@ def rgb(h):
     return RGBColor.from_string(h)
 
 
-def _font(run, size, color, bold, mark=None):
+def _font(run, size, color, bold, mark=None, strike=False):
     f = run.font
     f.size, f.bold, f.name = Pt(size), bold, FONT
     f.color.rgb = rgb(color or theme.TXT)
     pr = run._r.get_or_add_rPr()
+    if strike:                                   # 文字の書式の取り消し線。文字と一緒に動くので、ずれない
+        pr.set("strike", "sngStrike")
     if mark:                                     # 文字の下に引く、蛍光ペンの色
         hl = pr.makeelement(qn("a:highlight"), {}); hl.append(hl.makeelement(qn("a:srgbClr"), {"val": mark}))
         pr.find(qn("a:solidFill")).addnext(hl)
@@ -41,9 +43,12 @@ ROLES = {"g": "green", "o": "orange", "r": "red", "b": "blue", "y": "gold", "m":
 
 
 def accents(t, o):
-    """文の中の {o:強調} を、色の付いた文字に分ける。{m:…} は、蛍光ペンも引く。"""
+    """文の中の {o:強調} を、色の付いた文字に分ける。{m:…} は蛍光ペンを、{s:…} は取り消し線を引く。"""
     out, at = [], 0
     for m in ACCENT.finditer(t):
+        if m[1] == "s":
+            out += [(t[at:m.start()], o), (m[2], {**o, "color": theme.TONES["gray"][0], "strike": True})]
+            at = m.end()
         if m[1] in ROLES:
             c, mark = theme.TONES[ROLES[m[1]]][0], theme.MARK if m[1] == "m" else None
             out += [(t[at:m.start()], o), (m[2], {**o, "color": theme.readable(c, mark, 3.2) if mark else c, "bold": True, "mark": mark})]
@@ -62,7 +67,7 @@ def fill_text(tf, paras, size, color, bold, align, line=None):
             para.line_spacing = line
         for t, o in [x for q in ([(p, {})] if isinstance(p, str) else p) for x in accents(*q)]:
             r = para.add_run(); r.text = t
-            _font(r, o.get("size", size), o.get("color", color), o.get("bold", bold), o.get("mark"))
+            _font(r, o.get("size", size), o.get("color", color), o.get("bold", bold), o.get("mark"), o.get("strike"))
 
 
 def shape(s, name, x, y, w, h, fill=None, line=None, kind=S.ROUNDED_RECTANGLE, paras=None, size=16, color=None,
