@@ -1,0 +1,72 @@
+"""元の動画と、できたスライドを並べて、同じ流れになっているかを見る。
+
+使い方: uv run tools/compare.py work/名前      先に make.py で deck.pptx を作っておく
+できるもの（work/名前/compare/）: c01.jpg …（左が動画、右がスライド）
+"""
+import os
+import re
+import sys
+from difflib import SequenceMatcher
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [ROOT, os.path.join(ROOT, "tools")]
+from pptx import Presentation  # noqa: E402
+
+import video as v  # noqa: E402
+from parts import deck  # noqa: E402
+from preview import render  # noqa: E402
+
+QUIET, SAME = 15, 30       # この秒数、画面が変わらなければ知らせる。字幕とこの字数続けて同じなら知らせる
+
+
+def bare(s):
+    return re.sub(r"[\s、。「」『』・，．,.!?！？]", "", s)
+
+
+def notes(steps, cues):
+    """時間の空きと、字幕の写しすぎを探す。"""
+    out = []; ts = [s["t"] for s in steps] + [cues[-1][0]]
+    if ts[0] - cues[0][0] > QUIET:
+        out.append(f"{v.clock(cues[0][0])}〜{v.clock(ts[0])}：始まりが抜けている")
+    for a, b in zip(ts, ts[1:]):
+        if b - a > QUIET:
+            out.append(f"{v.clock(a)}〜{v.clock(b)}：{b - a:.0f}秒、画面が変わらない。動画のとおりか、抜けかを見る")
+    said = bare("".join(c[2] for c in cues))
+    for c in dict.fromkeys(s["caption"] for s in steps):
+        b = bare(c); m = SequenceMatcher(None, b, said, autojunk=False).find_longest_match(0, len(b), 0, len(said))
+        if m.size >= SAME:
+            out.append(f"字幕の写しが長い（{m.size}字）。短く言い直す：「{c[:30]}…」")
+    return out
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    d = sys.argv[1]; ppt = os.path.join(d, "deck.pptx")
+    if not os.path.exists(ppt):
+        raise SystemExit("deck.pptx がありません。先に make.py を動かしてください")
+    try:
+        steps = deck.expand(deck.load(os.path.join(d, "scenes.json")))
+    except deck.SceneError as e:
+        raise SystemExit(f"場面の一覧を直してください\n  {e}")
+    slides = list(Presentation(ppt).slides)[1:-1]
+    if len(slides) != len(steps):
+        raise SystemExit("deck.pptx が、いまの scenes.json から作られていません。make.py を動かし直してください")
+    # コマが終わる直前の画面を比べる。変化が終わった姿どうしになる
+    want = [max(s["t"], (n["t"] if n else s["t"] + 4) - 1) for s, n in zip(steps, steps[1:] + [None])]
+    got, im = {}, None
+    for t, im in v.frames(v.find(d, v.VIDEO, "動画"), end=max(want) + 1):
+        if t in want:
+            got[t] = im
+    out = os.path.join(d, "compare"); os.makedirs(out, exist_ok=True)
+    cells = []
+    for i, (s, t, sl) in enumerate(zip(steps, want, slides), 2):
+        cells += [(f"動画 {v.clock(t)}", got.get(t, im)), (f"スライド {i}枚目（{v.clock(s['t'])}）", render(sl).resize((v.W, v.H)))]
+    for k in range(0, len(cells), 8):
+        v.sheet(cells[k:k + 8], 2, os.path.join(out, f"c{k // 8 + 1:02d}.jpg"))
+    r = notes(steps, v.subtitles(v.find(d, v.SUB, "字幕")))
+    print(f"見比べる画像：{out}/c01.jpg 〜 {-(-len(cells) // 8):02d}（これより後の番号は、前に作った古いもの）\n気になるところ：" + ("なし" if not r else f"{len(r)}件\n  " + "\n  ".join(r)))
+
+
+if __name__ == "__main__":
+    main()

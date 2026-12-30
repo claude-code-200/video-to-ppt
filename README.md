@@ -12,14 +12,31 @@
 |---|---|
 | 場面の一覧 → PPT | できる |
 | 検査とプレビュー | できる |
-| 動画 → 場面の一覧（道具と SKILL） | まだない |
+| 動画と字幕 → 場面ごとの画面と文 | できる |
+| 動画とスライドの見比べ | できる |
+| 場面の一覧を書く（SKILL） | できた。動画1本を通した確認は、まだ |
 
-## 使い方
+## 動画から作る
 
-[uv](https://docs.astral.sh/uv/) を使う。
+1. 作者の許可を確かめて、動画ファイルと字幕ファイル（.vtt か .srt、UTF-8）を用意する。自分でダウンロードするときは、動画サイトの規約で認められる方法かも確かめる
+2. `work/名前/` を作り、動画と字幕を1つずつ置く
+3. このフォルダで Claude Code を開き、次のように頼む
+
+> work/名前 の動画から、PPT のひな形を作って。題名は「…」、作者は…、URL は https://… 。作者の許可はもらっています
+
+URL は、出典を書くために使う。URL だけでは作れない。動画から取り出した画面と、字幕の文は、Claude に送られる。社外に出せない動画には使わない。
+
+手順は [SKILL.md](.claude/skills/video-to-ppt/SKILL.md) にある。
+
+## コマンド
+
+[uv](https://docs.astral.sh/uv/) と [ffmpeg](https://ffmpeg.org/) を使う。
 
 ```bash
 uv sync                                                    # 最初に1回
+uv run tools/split.py work/名前                             # 動画と字幕を、場面ごとの画面と文に分ける
+uv run tools/split.py work/名前 --zoom 1:20-1:26           # 動きの細かいところを拡大する
+uv run tools/compare.py work/名前                           # 動画とスライドを左右に並べる
 uv run tools/make.py examples/index/scenes.json work/index # PPT、一覧表、プレビューを作り、検査する
 uv run tools/make.py --kinds                               # 書ける図の種類と項目
 uv run python -m unittest discover tests                   # 道具のテスト
@@ -66,7 +83,8 @@ uv run python -m unittest discover tests                   # 道具のテスト
 | 場所 | 中身 |
 |---|---|
 | `parts/` | 部品。色と配置は `theme.py`、図の種類は `kinds.py`、組み立ては `deck.py` |
-| `tools/` | `make.py`（まとめて実行）、`check.py`（検査）、`preview.py`（簡易画像） |
+| `.claude/skills/` | 全体の手順をまとめた SKILL |
+| `tools/` | `split.py`（動画を分ける）、`compare.py`（見比べ）、`video.py`（動画と字幕の読み込み）、`make.py`（PPT を作る）、`check.py`（検査）、`preview.py`（簡易画像） |
 | `examples/` | 自作の台本での見本 |
 | `tests/` | 道具のテスト |
 | `work/` | 動画ごとの作業場所。Git に入れない |
