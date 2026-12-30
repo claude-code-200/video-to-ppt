@@ -1,5 +1,6 @@
 """uv run python -m unittest discover tests"""
 import copy
+import json
 import os
 import sys
 import tempfile
@@ -10,7 +11,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, "tools")]
 from pptx import Presentation  # noqa: E402
 
 from check import check  # noqa: E402
-from parts import deck, kinds  # noqa: E402
+from parts import deck, kinds, theme  # noqa: E402
 
 BOX = {"id": "a", "kind": "box", "x": 1, "y": 2, "w": 3, "h": 1, "text": "箱"}
 BASE = {"meta": {"title": "題", "source": {"title": "台本", "own": True}},
@@ -89,6 +90,29 @@ class Case(unittest.TestCase):
         for x in (5.25, 6):
             self.assertEqual(check(self.make(pair(x))), [])
 
+    def test_look_can_be_chosen(self):
+        bg = lambda d: str(Presentation(self.make(d)).slides[1].background.fill.fore_color.rgb)
+        a = bg(base()); d = base(); d["meta"]["theme"] = {"base": "board", "bg": "FFEEDD"}
+        self.assertEqual(a, theme.THEMES["board"]["bg"]); self.assertEqual(bg(d), "FFEEDD"); self.assertEqual(bg(base()), a)      # 前の見た目が残らない
+        for t in ("pink", {"base": "board", "bgg": "FFEEDD"}, {"base": "board", "bg": "red"}):
+            d["meta"]["theme"] = t; self.bad(d, "meta.theme")
+        with tempfile.TemporaryDirectory() as f:
+            p = os.path.join(f, "scenes.json")
+            with open(p, "w", encoding="utf-8") as o:
+                json.dump(base(), o)
+            with self.assertRaises(deck.SceneError) as e:
+                deck.load(p, "video")
+            self.assertIn("colors.json", str(e.exception)); self.assertEqual(deck.load(p, "board")["meta"]["theme"], "board")
+
+    def test_accents_color_part_of_a_text(self):
+        s = Presentation(self.make(base(set={"a": {"text": "約7割{m:減らした}実績 {x:1}"}}))).slides[2]
+        r = next(x for x in s.shapes if x.name == "!!a").text_frame.paragraphs[0].runs
+        self.assertEqual([x.text for x in r], ["約7割", "減らした", "実績 {x:1}"]); self.assertIn("highlight", r[1]._r.xml)
+
+    def test_checker_finds_dim_text(self):
+        d = base(); d["meta"]["theme"] = {"base": "board", "txt": "E8E4DC"}
+        self.assertIn("読みにくい", "".join(check(self.make(d))))
+
     def test_every_kind_draws_cleanly(self):
         it = [{"text": "一", "sub": "説明", "value": 3}, {"text": "二", "sub": "説明", "value": 1}, {"text": "三", "sub": "説明", "value": 2}]
         side = {"text": "見出し", "items": ["一", "二"]}
@@ -96,14 +120,16 @@ class Case(unittest.TestCase):
             "box": {"x": 1, "y": 2, "w": 3, "h": 1, "text": "箱"}, "text": {"x": 1, "y": 2, "w": 3, "h": 1, "text": "文字"},
             "person": {"x": 1, "y": 2, "label": "人"}, "robot": {"x": 1, "y": 2, "label": "AI"}, "arrow": {"x": 1, "y": 2},
             "window": {"x": 1, "y": 2, "w": 5, "h": 3, "text": "題"},
+            "icon": {"x": 1, "y": 2, "name": "doc"},
             "code": {"lines": ["a = 1", "", "b = 2"], "mark": [2]}, "flow": {"items": it, "active": 1}, "cards": {"items": it}, "rows": {"items": it},
             "compare": {"left": side, "right": side}, "bars": {"items": it}, "ring": {"items": it, "runner": 2, "center": "robot"},
             "quiz": {"question": "問い", "options": ["あ", "い"], "answer": 0, "reveal": True}, "note": {"text": "まとめ"}}
         self.assertEqual(set(samples) | {"link"}, set(kinds.KINDS))
         for k, v in samples.items():
             with self.subTest(k):
-                d = base(); d["scenes"][0]["steps"][0]["add"] = [{"id": "e", "kind": k, **v}]
-                self.assertEqual(check(self.make(d)), [])
+                for look in theme.THEMES:
+                    d = base(); d["meta"]["theme"] = look; d["scenes"][0]["steps"][0]["add"] = [{"id": "e", "kind": k, **v}]
+                    self.assertEqual(check(self.make(d)), [], look)
         for n in (3, 4, 5, 6):
             for r in range(n):
                 with self.subTest(ring=n, runner=r):

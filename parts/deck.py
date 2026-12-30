@@ -1,17 +1,18 @@
 """場面の一覧を確かめて、PPT にする。"""
 import copy
 import json
+import os
 
 from lxml import etree
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE as S
 from pptx.util import Inches
 
-from . import draw, kinds
+from . import draw, kinds, theme
 from .kinds import SceneError
-from .theme import AREA, BG, CAPBG, CAPTION, CAPTION_CHARS, LINE, MUTED, SLIDE_H, SLIDE_W, SUB, TONES, TXT
+from .theme import AREA, CAPTION, CAPTION_CHARS, SLIDE_H, SLIDE_W
 
-META = {"title", "subtitle", "caption", "source", "advance"}
+META = {"title", "subtitle", "caption", "source", "advance", "theme"}
 SOURCE = {"title", "author", "url", "own"}
 SCENE = {"section", "title", "steps"}
 NEAR, SPEED = 2, 7        # mixed：次の変化までこの秒数以内なら自動で進む。字幕は、1秒にこの字数で読めるだけ待つ
@@ -115,6 +116,13 @@ def expand(data):
     return out
 
 
+def _look(spec):
+    try:
+        theme.use(spec)
+    except theme.ThemeError as e:
+        raise SceneError(f"meta.theme：{e}") from None
+
+
 def _transition(ms, auto):
     adv = f' advTm="{int(auto * 1000)}"' if auto is not None else ""
     P = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
@@ -128,33 +136,36 @@ def _transition(ms, auto):
 
 def _slide(prs, sections, section, title, caption, ms, auto, note=None, cover=False):
     s = prs.slides.add_slide(prs.slide_layouts[5])
-    s.background.fill.solid(); s.background.fill.fore_color.rgb = draw.rgb(BG)
+    s.background.fill.solid(); s.background.fill.fore_color.rgb = draw.rgb(theme.BG)
+    if theme.BOARD:
+        draw.shape(s, "board", 0.3, 0.2, SLIDE_W - 0.6, 5.9, theme.BOARD, theme.EDGE, width=2.5, radius=0.03)
+        s.shapes._spTree.insert(2, s.shapes[-1]._element)      # いちばん後ろに置く
     if section:
-        draw.shape(s, "tag", 0.6, 0.32, 0.4 + 0.19 * max(3, width(section)), 0.32, TONES["blue"][0], paras=section, size=11, color=BG, radius=0.5)
+        draw.shape(s, "tag", 0.6, 0.32, 0.4 + 0.19 * max(3, width(section)), 0.32, theme.TAG, paras=section, size=11, color=theme.SOLID, radius=0.5)
         for i, x in enumerate(sections):
-            draw.shape(s, f"prog{i}", 12.73 - 0.26 * (len(sections) - i) + 0.06, 0.45, 0.2, 0.07, TONES["gold"][0] if x == section else LINE, kind=S.RECTANGLE)
+            draw.shape(s, f"prog{i}", 12.73 - 0.26 * (len(sections) - i) + 0.06, 0.45, 0.2, 0.07, theme.TONES["gold"][0] if x == section else theme.LINE, kind=S.RECTANGLE)
     t = s.shapes.title
     t.left, t.top, t.width, t.height = [Inches(v) for v in ((3.9, 2.5, 8.8, 1.0) if cover else (0.6, 0.72, 12.1, 0.75))]
     tf = t.text_frame; tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
-    draw.fill_text(tf, title, 38 if cover else 28, TXT, True, "left"); t.name = "!!title"
+    draw.fill_text(tf, title, 38 if cover else 28, theme.TXT, True, "left"); t.name = "!!title"
     x, y, w, h = CAPTION
-    draw.shape(s, "capbg", x, y, w, h, CAPBG, radius=0.2)
-    draw.text(s, "caption", x + 0.25, y, w - 0.5, h, wrap(caption), 17, align="center")
+    draw.shape(s, "capbg", x, y, w, h, theme.CAPBG, radius=0.2)
+    draw.text(s, "caption", x + 0.25, y, w - 0.5, h, wrap(caption), 17, theme.CAPTXT, align="center")
     s.notes_slide.notes_text_frame.text = caption + (f"\n\n{note}" if note else "")
     s._element.append(_transition(ms, auto))
     return s
 
 
 def build(data, out):
-    steps = expand(data); m = data["meta"]; src = m["source"]
+    steps = expand(data); m = data["meta"]; _look(m.get("theme")); src = m["source"]
     prs = Presentation(); prs.slide_width, prs.slide_height = Inches(SLIDE_W), Inches(SLIDE_H)
     prs.core_properties.author = prs.core_properties.last_modified_by = ""
     prs.core_properties.title = m["title"]
     sections = list(dict.fromkeys(st["section"] for st in steps)); auto = m.get("advance") == "auto"
     s = _slide(prs, sections, None, m["title"], m.get("caption", m["title"]), 700, 3 if auto else None, cover=True)
-    draw.person(s, "cover.person", 0.95, 2.45, 2.3, TONES["gold"][0]); draw.robot(s, "cover.robot", 2.45, 2.75, 1.9, TONES["green"][0])
+    draw.person(s, "cover.person", 0.95, 2.45, 2.3, theme.TONES["gold"][0]); draw.robot(s, "cover.robot", 2.45, 2.75, 1.9, theme.TONES["green"][0])
     if m.get("subtitle"):
-        draw.text(s, "cover.sub", 3.9, 3.55, 8.8, 0.6, m["subtitle"], 22, SUB)
+        draw.text(s, "cover.sub", 3.9, 3.55, 8.8, 0.6, m["subtitle"], 22, theme.SUB)
     for st in steps:
         try:
             s = _slide(prs, sections, st["section"], st["title"], st["caption"], st["ms"] or (700 if st["first"] else 1000), st["auto"], st["note"])
@@ -170,7 +181,7 @@ def build(data, out):
               "このスライドは、上の動画の流れと動きを、図に置き換えて再現した、個人の手元用のひな形です。",
               "配布、公開、発表に使うときは、先に、動画の作者の許可を得てください。"]
     s = _slide(prs, sections, None, "出典と、使える範囲", cap, 700, None)
-    draw.text(s, "source", AREA[0], 1.75, AREA[2], 3.4, ls, 17, SUB, line=1.3)
+    draw.text(s, "source", AREA[0], 1.75, AREA[2], 3.4, ls, 17, theme.SUB, line=1.3)
     prs.save(out)
     return len(prs.slides), steps
 
@@ -187,8 +198,21 @@ def outline(data):
     return "\n".join(ls) + "\n"
 
 
-def load(path):
-    try:
-        return json.load(open(path, encoding="utf-8"))
-    except json.JSONDecodeError as e:
-        raise SceneError(f"JSON として読めません（{e.lineno}行{e.colno}字：{e.msg}）") from None
+def load(path, look=None):
+    """一覧を読む。look を渡すと、一覧に書かれた見た目より優先する。video なら、同じ場所の colors.json を使う。"""
+    def read(p):
+        try:
+            with open(p, encoding="utf-8") as f:
+                return json.load(f)
+        except json.JSONDecodeError as e:
+            raise SceneError(f"{os.path.basename(p)} が JSON として読めません（{e.lineno}行{e.colno}字：{e.msg}）") from None
+    data = read(path); m = data.get("meta") if isinstance(data, dict) else None
+    if isinstance(m, dict):
+        if look:
+            m["theme"] = look
+        if m.get("theme") == "video":
+            p = os.path.join(os.path.dirname(os.path.abspath(path)), "colors.json")
+            if not os.path.exists(p):
+                raise SceneError("動画の色の案（colors.json）がありません。先に tools/colors.py を動かしてください")
+            m["theme"] = read(p)
+    return data

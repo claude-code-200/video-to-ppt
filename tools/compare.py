@@ -1,6 +1,6 @@
 """元の動画と、できたスライドを並べて、同じ流れになっているかを見る。
 
-使い方: uv run tools/compare.py work/名前      先に make.py で deck.pptx を作っておく
+使い方: uv run tools/compare.py work/名前 [--theme video]      先に make.py で deck.pptx を作っておく
 できるもの（work/名前/compare/）: c01.jpg …（左が動画、右がスライド）
 """
 import os
@@ -53,11 +53,12 @@ def busy(steps):
 
 
 def main():
-    if len(sys.argv) != 2:
+    a = sys.argv[1:]
+    if len(a) not in (1, 3) or (len(a) == 3 and a[1] != "--theme"):
         raise SystemExit(__doc__)
-    d = sys.argv[1]; ppt = os.path.join(d, "deck.pptx")
+    d = a[0]; ppt = os.path.join(d, f"deck-{a[2]}.pptx" if len(a) == 3 else "deck.pptx")
     if not os.path.exists(ppt):
-        raise SystemExit("deck.pptx がありません。先に make.py を動かしてください")
+        raise SystemExit(f"{os.path.basename(ppt)} がありません。先に make.py を動かしてください")
     try:
         data = deck.load(os.path.join(d, "scenes.json")); steps = deck.expand(data)
     except deck.SceneError as e:

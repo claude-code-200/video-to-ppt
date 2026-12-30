@@ -8,9 +8,11 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "tools")]
+import colors  # noqa: E402
 import compare  # noqa: E402
 import split  # noqa: E402
 import video  # noqa: E402
+from parts import theme  # noqa: E402
 
 AUTO = """WEBVTT
 
@@ -63,6 +65,15 @@ class Pictures(unittest.TestCase):
         shots, cuts, end = split.pick(p)
         near = lambda got, want: self.assertTrue(len(got) == len(want) and all(abs(a - b) <= 0.5 for a, b in zip(got, want)), got)
         near(cuts, [0, 5]); near([t for t, _ in shots], [0, 2, 5]); near([end], [9.5])
+
+
+class Colors(unittest.TestCase):
+    def test_roles_are_filled_and_readable(self):
+        found = [("FBF6ED", .6, .7), ("833A2D", .1, .3), ("11897E", .02, .8), ("EE8822", .01, .6), ("1E2837", .01, .7)]
+        t = theme.resolve(colors.propose(found))
+        self.assertEqual((t["board"], t["txt"]), ("FBF6ED", "1E2837"))          # 映像の色（833A2D）は使わない
+        self.assertNotIn("833A2D", str(t)); self.assertGreaterEqual(theme.contrast(t["tones"]["orange"][0], "FBF6ED"), 3.2)
+        self.assertEqual(colors.propose([("0A1020", .9, .5), ("FBB251", .01, .9)])["base"], "navy")
 
 
 class Notes(unittest.TestCase):

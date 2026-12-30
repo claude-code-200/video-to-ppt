@@ -57,12 +57,14 @@ def render(slide):
                         a = f.getlength(ch)
                         if cw + a > mw + 1:
                             L.append((cur, cw, hh, p.alignment)); cur, cw = [], 0
-                        cur.append((ch, f, "#" + str(r.font.color.rgb), a)); cw += a
+                        cur.append((ch, f, "#" + str(r.font.color.rgb), a, color(r._r.rPr.find(qn("a:highlight"))))); cw += a
                 L.append((cur, cw, hh or 12, p.alignment))
             ty = y + (h - sum(l[2] for l in L)) / 2
             for cur, cw, hh, al in L:
                 tx = x + ml + ((mw - cw) / 2 if al == 2 else mw - cw if al == 3 else 0)
-                for ch, f, c, a in cur:
+                for ch, f, c, a, m in cur:
+                    if m:
+                        d.rectangle((tx, ty + hh * .12, tx + a, ty + hh * .88), fill=m)
                     d.text((tx, ty + hh * .15), ch, font=f, fill=c); tx += a
                 ty += hh
         if sh.rotation:
