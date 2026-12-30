@@ -1,0 +1,95 @@
+"""uv run python -m unittest discover tests"""
+import copy
+import os
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [ROOT, os.path.join(ROOT, "tools")]
+from pptx import Presentation  # noqa: E402
+
+from check import check  # noqa: E402
+from parts import deck, kinds  # noqa: E402
+
+BOX = {"id": "a", "kind": "box", "x": 1, "y": 2, "w": 3, "h": 1, "text": "箱"}
+BASE = {"meta": {"title": "題", "source": {"title": "台本", "own": True}},
+        "scenes": [{"section": "区分", "title": "場面", "steps": [{"t": "0:01", "caption": "字幕", "add": [BOX]}]}]}
+
+
+def base(**step):
+    d = copy.deepcopy(BASE)
+    if step:
+        d["scenes"][0]["steps"].append({"t": "0:05", "caption": "次", **step})
+    return d
+
+
+class Case(unittest.TestCase):
+    def make(self, d):
+        p = os.path.join(tempfile.mkdtemp(), "d.pptx"); deck.build(d, p)
+        return p
+
+    def bad(self, d, word):
+        with self.assertRaises(deck.SceneError) as e:
+            self.make(d)
+        self.assertIn(word, str(e.exception))
+
+    def test_mistakes_are_explained(self):
+        self.bad(base(set={"zzz": {"x": 1}}), "画面にない")
+        self.bad(base(remove=["zzz"]), "画面にない")
+        self.bad(base(add=[BOX]), "もう画面にある")
+        self.bad(base(add=[{**BOX, "id": "b", "kind": "boxx"}]), "図の種類")
+        self.bad(base(set={"a": {"colour": "red"}}), "知らない項目")
+        self.bad(base(set={"a": {"tone": "pink"}}), "色の役割")
+        self.bad(base(add=[{"id": "l", "kind": "link", "from": "a", "to": "zzz"}]), "zzz")
+        self.bad(base(add=[{"id": "b", "kind": "bars", "items": [{"text": "値なし"}]}]), "図の書き方")
+        d = base(); d["scenes"][0]["steps"].append({"t": "0:00", "caption": "戻る"}); self.bad(d, "前のコマより早い")
+        d = base(); d["scenes"][0]["steps"][0]["caption"] = "あ" * 100; self.bad(d, "2行に入りません")
+
+    def test_source_is_required_and_shown(self):
+        d = base(); d["meta"]["source"] = {"title": "動画"}; self.bad(d, "author と url")
+        d["meta"]["source"] = {"title": "動画", "author": "作者名", "url": "https://example.com/v"}
+        s = Presentation(self.make(d)).slides[-1]
+        t = "".join(x.text_frame.text for x in s.shapes if x.has_text_frame)
+        for w in ("作者名", "https://example.com/v", "個人の手元用", "許可"):
+            self.assertIn(w, t)
+
+    def test_diff_moves_the_same_shape(self):
+        sl = Presentation(self.make(base(set={"a": {"x": 6}}))).slides
+        a, b = [next(x for x in sl[i].shapes if x.name == "!!a") for i in (1, 2)]
+        self.assertNotEqual(a.left, b.left); self.assertEqual(a.top, b.top)
+
+    def test_auto_advance_follows_video_time(self):
+        d = base(set={"a": {"x": 6}}); d["meta"]["advance"] = "auto"
+        self.assertEqual(deck.expand(d)[0]["auto"], 3)
+        self.assertIsNone(deck.expand(base(set={"a": {"x": 6}}))[0]["auto"])
+
+    def test_checker_finds_problems(self):
+        self.assertEqual(check(self.make(base())), [])
+        self.assertIn("重なっている", "".join(check(self.make(base(add=[{**BOX, "id": "b", "x": 2.5, "y": 2.5}])))))
+        self.assertIn("箱に入らない", "".join(check(self.make(base(set={"a": {"text": "長い文" * 20}})))))
+        self.assertIn("範囲から出ている", "".join(check(self.make(base(set={"a": {"x": 11}})))))
+
+    def test_every_kind_draws_cleanly(self):
+        it = [{"text": "一", "sub": "説明", "value": 3}, {"text": "二", "sub": "説明", "value": 1}, {"text": "三", "sub": "説明", "value": 2}]
+        side = {"text": "見出し", "items": ["一", "二"]}
+        samples = {
+            "box": {"x": 1, "y": 2, "w": 3, "h": 1, "text": "箱"}, "text": {"x": 1, "y": 2, "w": 3, "h": 1, "text": "文字"},
+            "person": {"x": 1, "y": 2, "label": "人"}, "robot": {"x": 1, "y": 2, "label": "AI"}, "arrow": {"x": 1, "y": 2},
+            "code": {"lines": ["a = 1", "", "b = 2"], "mark": [2]}, "flow": {"items": it, "active": 1}, "cards": {"items": it}, "rows": {"items": it},
+            "compare": {"left": side, "right": side}, "bars": {"items": it}, "ring": {"items": it, "runner": 2, "center": "robot"},
+            "quiz": {"question": "問い", "options": ["あ", "い"], "answer": 0, "reveal": True}, "note": {"text": "まとめ"}}
+        self.assertEqual(set(samples) | {"link"}, set(kinds.KINDS))
+        for k, v in samples.items():
+            with self.subTest(k):
+                d = base(); d["scenes"][0]["steps"][0]["add"] = [{"id": "e", "kind": k, **v}]
+                self.assertEqual(check(self.make(d)), [])
+        for n in (3, 4, 5, 6):
+            for r in range(n):
+                with self.subTest(ring=n, runner=r):
+                    d = base(); d["scenes"][0]["steps"][0]["add"] = [{"id": "e", "kind": "ring", "items": ["項目"] * n, "runner": r, "bw": 1.5, "bh": 0.6}]
+                    self.assertEqual(check(self.make(d)), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

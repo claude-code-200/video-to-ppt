@@ -1,0 +1,14 @@
+# 動画ごとの作業場所。動画、字幕、画面、できた PPT は、ほかの人の著作物を含むので入れない
+work/*
+!work/.gitkeep
+*.pptx
+*.webm
+*.mp4
+*.mkv
+*.mov
+*.vtt
+*.srt
+.venv/
+__pycache__/
+.DS_Store
+~$*

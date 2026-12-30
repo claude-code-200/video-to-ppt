@@ -1,0 +1,61 @@
+"""できた PPT を計算で調べる。何も出なければ問題なし。
+
+調べること：文字のはみ出し、字幕の帯と端への重なり、図どうしの重なり、名前の重複、変形の設定
+使い方: uv run tools/check.py deck.pptx
+"""
+import math
+import sys
+import unicodedata
+from collections import Counter
+
+from pptx import Presentation
+
+E = 914400
+FRAME = ("!!capbg", "!!caption", "!!title", "!!tag")
+
+
+def em(ch):
+    return 1.0 if unicodedata.east_asian_width(ch) in "WFA" else 0.55
+
+
+def need_height(sh):
+    tf = sh.text_frame; w = (sh.width - tf.margin_left - tf.margin_right) / E; need = 0
+    for p in tf.paragraphs:
+        if not p.runs:
+            continue
+        size = max(r.font.size.pt for r in p.runs)
+        length = sum(em(c) * r.font.size.pt / 72 for r in p.runs for c in r.text)
+        need += max(1, math.ceil(length / w * 1.03)) * size / 72 * 1.5 * (p.line_spacing if isinstance(p.line_spacing, float) else 1)
+    return need, (sh.height - tf.margin_top - tf.margin_bottom) / E
+
+
+def check(path):
+    out = []
+    for i, sl in enumerate(Presentation(path).slides, 1):
+        for n, c in Counter(s.name for s in sl.shapes).items():
+            if c > 1:
+                out.append(f"{i}枚目：名前「{n[2:]}」が{c}つある。変形がずれる")
+        if "morph" not in "".join(e.tag + "".join(x.tag for x in e.iter() if isinstance(x.tag, str)) for e in sl._element if isinstance(e.tag, str)):
+            out.append(f"{i}枚目：変形の設定がない")
+        solid = []
+        for s in sl.shapes:
+            x, y, r, b = s.left / E, s.top / E, (s.left + s.width) / E, (s.top + s.height) / E; n = s.name[2:]
+            if s.name not in FRAME and not n.startswith("prog") and (b > 6.12 or r > 12.8 or x < 0.5 or y < 1.5):
+                out.append(f"{i}枚目：「{n}」が、図を置ける範囲から出ている（左{x:.2f} 上{y:.2f} 右{r:.2f} 下{b:.2f}）")
+            if s.has_text_frame and s.text_frame.text.strip():
+                need, have = need_height(s)
+                if need > have * 1.02:
+                    out.append(f"{i}枚目：「{s.text_frame.text[:20]}」が、箱に入らない（必要 {need:.2f}、箱 {have:.2f} インチ）")
+                if s.name not in FRAME:
+                    solid.append((n, x, y, r, b))
+        for k, (n, x, y, r, b) in enumerate(solid):
+            for m, x2, y2, r2, b2 in solid[k + 1:]:
+                ox, oy = min(r, r2) - max(x, x2), min(b, b2) - max(y, y2)
+                inside = (x >= x2 - .01 and y >= y2 - .01 and r <= r2 + .01 and b <= b2 + .01) or (x2 >= x - .01 and y2 >= y - .01 and r2 <= r + .01 and b2 <= b + .01)
+                if ox > 0.05 and oy > 0.05 and not inside:
+                    out.append(f"{i}枚目：「{n}」と「{m}」が重なっている")
+    return out
+
+
+if __name__ == "__main__":
+    r = check(sys.argv[1]); print("\n".join(r) or "問題なし"); sys.exit(bool(r))
