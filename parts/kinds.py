@@ -96,6 +96,16 @@ def code(s, id, st, lines, x=AX, y=AY, w=AW, h=3.6, mark=(), size=16, tone_="pla
               [[(l or " ", {"color": TONES["gold"][0] if i in mark else TXT, "bold": i in mark})] for i, l in enumerate(lines)], size)
 
 
+def window(s, id, st, x, y, w, h, text="", tone_="blue", size=14):
+    """題の付いた枠。先に書き、中の図は、左右と下を 0.25、上を 0.6 インチ以上あけて置く。h を変えると、開いて見える。"""
+    c = tone(tone_)[0]
+    draw.shape(s, id, x, y, w, h, CARD, c, radius=min(0.5, 0.1 / min(w, h)))
+    for i, t in enumerate(("red", "gold", "green")):
+        draw.shape(s, f"{id}.dot{i}", x + 0.25 + i * 0.17, y + 0.2, 0.1, 0.1, TONES[t][0], kind=draw.S.OVAL)
+    draw.text(s, id + ".name", x + 0.85, y + 0.05, w - 1.1, 0.4, text, size, c, True)
+    draw.shape(s, id + ".line", x, y + 0.48, w, 0.015, c, kind=draw.S.RECTANGLE)
+
+
 # ---------- まとまった図（show で出す数、active で目立たせる番号。番号は 0 から） ----------
 def _items(items):
     return [i if isinstance(i, dict) else {"text": i} for i in items]
@@ -205,7 +215,7 @@ def note(s, id, st, text, y=5.1, h=0.85, tone_="gold", size=22):
     box(s, id, st, AX, y, AW, h, text, None, tone_, size=size)
 
 
-KINDS = {f.__name__: f for f in (box, text, person, robot, arrow, link, code, flow, cards, rows, compare, bars, ring, quiz, note)}
+KINDS = {f.__name__: f for f in (box, text, person, robot, arrow, link, window, code, flow, cards, rows, compare, bars, ring, quiz, note)}
 RENAME = {"tone": "tone_", "from": "from_"}
 
 

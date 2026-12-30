@@ -16,7 +16,7 @@ import video as v  # noqa: E402
 from parts import deck  # noqa: E402
 from preview import render  # noqa: E402
 
-QUIET, SAME = 15, 30       # この秒数、画面が変わらなければ知らせる。字幕とこの字数続けて同じなら知らせる
+QUIET, SAME, MANY = 15, 30, 5   # 画面が変わらない秒数、字幕と続けて同じ字数、一度に出る図の数。超えたら知らせる
 
 
 def bare(s):
@@ -39,6 +39,12 @@ def notes(steps, cues):
     return out
 
 
+def sudden(scenes):
+    """図がまとめて出るところを探す。"""
+    return [f"「{s['title']}」のコマ{j}（{st['t']}）で、図が一度に{len(st['add'])}個出る。枠から順に出す"
+            for s in scenes for j, st in enumerate(s["steps"], 1) if len(st.get("add", [])) >= MANY]
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
@@ -46,7 +52,7 @@ def main():
     if not os.path.exists(ppt):
         raise SystemExit("deck.pptx がありません。先に make.py を動かしてください")
     try:
-        steps = deck.expand(deck.load(os.path.join(d, "scenes.json")))
+        data = deck.load(os.path.join(d, "scenes.json")); steps = deck.expand(data)
     except deck.SceneError as e:
         raise SystemExit(f"場面の一覧を直してください\n  {e}")
     slides = list(Presentation(ppt).slides)[1:-1]
@@ -64,7 +70,7 @@ def main():
         cells += [(f"動画 {v.clock(t)}", got.get(t, im)), (f"スライド {i}枚目（{v.clock(s['t'])}）", render(sl).resize((v.W, v.H)))]
     for k in range(0, len(cells), 8):
         v.sheet(cells[k:k + 8], 2, os.path.join(out, f"c{k // 8 + 1:02d}.jpg"))
-    r = notes(steps, v.subtitles(v.find(d, v.SUB, "字幕")))
+    r = sudden(data["scenes"]) + notes(steps, v.subtitles(v.find(d, v.SUB, "字幕")))
     print(f"見比べる画像：{out}/c01.jpg 〜 {-(-len(cells) // 8):02d}（これより後の番号は、前に作った古いもの）\n気になるところ：" + ("なし" if not r else f"{len(r)}件\n  " + "\n  ".join(r)))
 
 

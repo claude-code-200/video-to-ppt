@@ -1,6 +1,6 @@
 """できた PPT を計算で調べる。何も出なければ問題なし。
 
-調べること：文字のはみ出し、字幕の帯と端への重なり、図どうしの重なり、名前の重複、変形の設定
+調べること：文字のはみ出し、枠の内側の余白と端のそろい、字幕の帯と端への重なり、図どうしの重なり、名前の重複、変形の設定
 使い方: uv run tools/check.py deck.pptx
 """
 import math
@@ -9,6 +9,7 @@ import unicodedata
 from collections import Counter
 
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 E = 914400
 FRAME = ("!!capbg", "!!caption", "!!title", "!!tag")
@@ -37,17 +38,31 @@ def check(path):
                 out.append(f"{i}枚目：名前「{n[2:]}」が{c}つある。変形がずれる")
         if "morph" not in "".join(e.tag + "".join(x.tag for x in e.iter() if isinstance(x.tag, str)) for e in sl._element if isinstance(e.tag, str)):
             out.append(f"{i}枚目：変形の設定がない")
-        solid = []
+        solid, panels, plain = [], [], set()
         for s in sl.shapes:
             x, y, r, b = s.left / E, s.top / E, (s.left + s.width) / E, (s.top + s.height) / E; n = s.name[2:]
             if s.name not in FRAME and not n.startswith("prog") and (b > 6.12 or r > 12.8 or x < 0.5 or y < 1.5):
                 out.append(f"{i}枚目：「{n}」が、図を置ける範囲から出ている（左{x:.2f} 上{y:.2f} 右{r:.2f} 下{b:.2f}）")
+            if s.has_text_frame and not s.text_frame.text.strip() and s.name not in FRAME and r - x > 2 and b - y > 0.9:
+                panels.append((n, x, y, r, b))
             if s.has_text_frame and s.text_frame.text.strip():
                 need, have = need_height(s)
                 if need > have * 1.02:
                     out.append(f"{i}枚目：「{s.text_frame.text[:20]}」が、箱に入らない（必要 {need:.2f}、箱 {have:.2f} インチ）")
+                if s.shape_type == MSO_SHAPE_TYPE.TEXT_BOX:
+                    plain.add(n)
                 if s.name not in FRAME:
                     solid.append((n, x, y, r, b))
+        for n, x, y, r, b in panels:
+            inner = [q for q in solid + panels if q[0] != n and q[0] not in plain and q[1] >= x - .01 and q[2] >= y - .01 and q[3] <= r + .01 and q[4] <= b + .01]
+            for side, at in (("左", 1), ("右", 3)):      # 線や塗りのある図の、わずかなずれだけを拾う。大きな差は、わざとずらしたものとみなす
+                near = next(((p[0], q[0]) for k, p in enumerate(inner) for q in inner[k + 1:] if 0.015 < abs(p[at] - q[at]) < 0.12), None)
+                if near:
+                    out.append(f"{i}枚目：枠「{n}」の中で、「{near[0]}」と「{near[1]}」の{side}端が、わずかにずれている")
+            for m, x2, y2, r2, b2 in solid:
+                gap = min(x2 - x, r - r2, b - b2)
+                if x2 >= x - .01 and r2 <= r + .01 and y2 >= y - .01 and b2 <= b + .01 and gap < 0.09:
+                    out.append(f"{i}枚目：枠「{n}」と中の「{m}」の間が、せますぎる（{max(0, gap):.2f} インチ）")
         for k, (n, x, y, r, b) in enumerate(solid):
             for m, x2, y2, r2, b2 in solid[k + 1:]:
                 ox, oy = min(r, r2) - max(x, x2), min(b, b2) - max(y, y2)

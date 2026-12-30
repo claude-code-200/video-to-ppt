@@ -70,12 +70,24 @@ class Case(unittest.TestCase):
         self.assertIn("箱に入らない", "".join(check(self.make(base(set={"a": {"text": "長い文" * 20}})))))
         self.assertIn("範囲から出ている", "".join(check(self.make(base(set={"a": {"x": 11}})))))
 
+    def test_checker_finds_tight_frames(self):
+        inner = lambda x: base(add=[{"id": "w", "kind": "window", "x": 5, "y": 2, "w": 5, "h": 3, "text": "題"}, {**BOX, "id": "b", "x": x, "y": 3}])
+        self.assertIn("せますぎる", "".join(check(self.make(inner(5.05))))); self.assertEqual(check(self.make(inner(5.25))), [])
+
+    def test_checker_finds_uneven_edges(self):
+        pair = lambda x: base(add=[{"id": "w", "kind": "window", "x": 5, "y": 2, "w": 5, "h": 3.5, "text": "題"},
+                                   {**BOX, "id": "b", "x": 5.25, "y": 2.8}, {**BOX, "id": "c", "x": x, "y": 4}])
+        self.assertIn("わずかにずれている", "".join(check(self.make(pair(5.3)))))
+        for x in (5.25, 6):
+            self.assertEqual(check(self.make(pair(x))), [])
+
     def test_every_kind_draws_cleanly(self):
         it = [{"text": "一", "sub": "説明", "value": 3}, {"text": "二", "sub": "説明", "value": 1}, {"text": "三", "sub": "説明", "value": 2}]
         side = {"text": "見出し", "items": ["一", "二"]}
         samples = {
             "box": {"x": 1, "y": 2, "w": 3, "h": 1, "text": "箱"}, "text": {"x": 1, "y": 2, "w": 3, "h": 1, "text": "文字"},
             "person": {"x": 1, "y": 2, "label": "人"}, "robot": {"x": 1, "y": 2, "label": "AI"}, "arrow": {"x": 1, "y": 2},
+            "window": {"x": 1, "y": 2, "w": 5, "h": 3, "text": "題"},
             "code": {"lines": ["a = 1", "", "b = 2"], "mark": [2]}, "flow": {"items": it, "active": 1}, "cards": {"items": it}, "rows": {"items": it},
             "compare": {"left": side, "right": side}, "bars": {"items": it}, "ring": {"items": it, "runner": 2, "center": "robot"},
             "quiz": {"question": "問い", "options": ["あ", "い"], "answer": 0, "reveal": True}, "note": {"text": "まとめ"}}
